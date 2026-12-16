@@ -17,6 +17,26 @@
       ansible.builtin.assert:
         that: ssvc_answer.stdout == 'Ready version {{ ssvc_test_version }}'
 
+    - name: The environment file is private and the unit reads it
+      ansible.builtin.shell: "stat -c %a /etc/slm-service/testsvc.env; grep -c 'SSVC_TEST=\"a b\"' /etc/slm-service/testsvc.env; systemctl show -p Environment -p EnvironmentFiles testsvc | grep -c testsvc.env"
+      register: ssvc_env
+      changed_when: false
+
+    - name: Result of the environment file
+      ansible.builtin.assert:
+        that: ssvc_env.stdout_lines == ['600', '1', '1']
+
+    - name: The earlier start is gone from rc.local (the other lines stay), a backup exists
+      ansible.builtin.shell: "grep -c 'Server.py' /etc/rc.local; grep -c 'keep this line' /etc/rc.local; ls /etc/rc.local.* | wc -l"
+      register: ssvc_rc
+      changed_when: false
+      failed_when: false
+
+    - name: Result of the rc.local cleanup
+      ansible.builtin.assert:
+        that: ssvc_rc.stdout_lines[0] == '0' and ssvc_rc.stdout_lines[1] == '1' and (ssvc_rc.stdout_lines[2] | int) >= 1
+        fail_msg: "{{ ssvc_rc.stdout_lines }}"
+
     - name: The unit is enabled and its process runs as the configured user
       ansible.builtin.shell: "systemctl is-enabled testsvc && stat -c %U /proc/$(systemctl show -p MainPID --value testsvc)"
       register: ssvc_unit

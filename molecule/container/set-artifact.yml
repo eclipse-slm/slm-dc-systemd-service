@@ -1,5 +1,7 @@
 ---
-# Sets the variables the SLM passes for the version ssvc_test_version (the artifact is a file the prepare step made).
+# Sets the variables the SLM passes to every action for the version ssvc_test_version (the artifact is a file the
+# prepare step made). The variables of the offering are NOT set here: side_effect.yml gives them to the deploy playbooks
+# only, like the SLM (UNDEPLOY and CHECK get service_id and service_name only).
 - name: Set the artifact variables
   hosts: localhost:ssh
   gather_facts: false
@@ -28,15 +30,4 @@
         slm_secrets:
           params:
             artifact_url: "file:///tmp/ssvc-molecule/v{{ ssvc_test_version }}.tar.gz"
-        # variables of the offering
-        unit_name: testsvc
-        exec_start: /usr/bin/python3 Server.py
-        run_user: nobody
-        service_env:
-          SSVC_TEST: "a b"
-        keep_releases: 2
-        check_type: tcp
-        check_host: "{{ ssvc_ip.stdout.split()[0] if ssvc_ip.stdout is defined else '' }}"
-        check_port: 3000
-        check_send: "get,state"
-        check_expect: "^Ready"
+        ssvc_ip_addr: "{{ ssvc_ip.stdout.split()[0] if ssvc_ip.stdout is defined else '' }}"

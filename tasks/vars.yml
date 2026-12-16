@@ -1,13 +1,59 @@
 ---
-# Variables of a service of this capability, derived from the variables the SLM passes (the offering's `variables`,
-# see README.md). Included by deploy.yml, undeploy.yml and check.yml.
-- name: Check the service variables
+# Variables of one service instance. Included by deploy.yml (ssvc_mode: deploy), undeploy.yml and check.yml
+# (ssvc_mode: lookup).
+#
+# The SLM passes the `variables` of the offering to DEPLOY and UPDATE only; UNDEPLOY and CHECK get service_id and
+# service_name (and the rule parameters). So deploy.yml writes a record per instance (service_id) on the host and the other
+# playbooks find the unit and the directory through it. Without a record, an explicit unit_name is used; otherwise
+# they fail instead of guessing.
+- name: A service instance is identified by service_id
   ansible.builtin.assert:
-    that:
-      - (unit_name | default(service_name | default('')) | string) is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
-    fail_msg: "unit_name (default: service_name) must be a plain systemd unit name (letters, digits, _ . -)"
+    that: service_id is defined and (service_id | string | length > 0)
+    fail_msg: "service_id is missing (the SLM passes it to every action)"
+    quiet: true
 
-- name: Derive the service variables
+- name: Path of the record of the instance
   ansible.builtin.set_fact:
-    ssvc_unit: "{{ unit_name | default(service_name) }}"
+    ssvc_record_path: "/etc/slm-service/instances/{{ service_id }}.json"
+
+- name: Read the record of the instance
+  ansible.builtin.slurp:
+    src: "{{ ssvc_record_path }}"
+  register: ssvc_record_raw
+  failed_when: false
+  when: ssvc_mode | default('lookup') == 'lookup'
+
+- name: Variables of a new or updated deployment
+  ansible.builtin.set_fact:
+    ssvc_unit: "{{ unit_name | default((service_name | default('service')) ~ '-' ~ (service_id | string)[:8]) }}"
     ssvc_base: "{{ base_dir | default('/opt/slm-service') }}"
+  when: ssvc_mode | default('lookup') == 'deploy'
+
+- name: Variables from the record of the instance
+  ansible.builtin.set_fact:
+    ssvc_unit: "{{ (ssvc_record_raw.content | b64decode | from_json).unit_name }}"
+    ssvc_base: "{{ (ssvc_record_raw.content | b64decode | from_json).base_dir }}"
+  when:
+    - ssvc_mode | default('lookup') == 'lookup'
+    - ssvc_record_raw.content is defined
+
+- name: Variables without a record
+  ansible.builtin.set_fact:
+    ssvc_unit: "{{ unit_name }}"
+    ssvc_base: "{{ base_dir | default('/opt/slm-service') }}"
+  when:
+    - ssvc_mode | default('lookup') == 'lookup'
+    - ssvc_record_raw.content is not defined
+    - unit_name is defined
+
+- name: The instance is known
+  ansible.builtin.assert:
+    that: ssvc_unit is defined
+    fail_msg: "No record of service {{ service_id }} on this host ({{ ssvc_record_path }}): it was not deployed by this capability, or its host was reinstalled"
+    quiet: true
+
+- name: The unit name is a plain unit name
+  ansible.builtin.assert:
+    that: (ssvc_unit | string) is match('^[A-Za-z0-9][A-Za-z0-9_.@-]*$')
+    fail_msg: "unit_name must be a plain systemd unit name (letters, digits, _ . - @)"
+    quiet: true

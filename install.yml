@@ -1,6 +1,6 @@
 ---
 # Prepares a Linux host with systemd to run services deployed by deploy.yml: base directory, optional persistent
-# journal (service logs survive a reboot). Uses ansible.builtin only and works with Python 2.7 and >= 3.6 on the target.
+# journal (persistent_journal, default false; service logs then survive a reboot). Uses ansible.builtin only and works with Python 2.7 and >= 3.6 on the target.
 - name: "Setup the host for systemd services"
   hosts: ssh
   gather_facts: false
@@ -8,6 +8,9 @@
   vars:
     ssvc_base_default: /opt/slm-service
   tasks:
+    - name: Python of the target
+      ansible.builtin.include_tasks: tasks/python.yml
+
     - name: The host runs systemd
       ansible.builtin.stat:
         path: /run/systemd/system
@@ -30,7 +33,7 @@
         group: systemd-journal
         mode: "2755"
       register: ssvc_journal_dir
-      when: persistent_journal | default(true) | bool
+      when: persistent_journal | default(false) | bool
       failed_when: false
 
     - name: Switch the journal to persistent storage

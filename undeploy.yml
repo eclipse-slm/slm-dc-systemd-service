@@ -5,15 +5,21 @@
   gather_facts: false
   become: true
   tasks:
-    - name: Service variables
+    - name: Python of the target
+      ansible.builtin.include_tasks: tasks/python.yml
+
+    - name: Service variables (from the record of the instance)
       ansible.builtin.include_tasks: tasks/vars.yml
+      vars:
+        ssvc_mode: lookup
 
     - name: Stop and disable the service
       ansible.builtin.systemd:
         name: "{{ ssvc_unit }}"
         state: stopped
         enabled: false
-      failed_when: false
+      register: ssvc_stop
+      failed_when: ssvc_stop is failed and 'Could not find the requested service' not in (ssvc_stop.msg | default(''))
 
     - name: Remove the unit
       ansible.builtin.file:
@@ -23,6 +29,14 @@
     - name: Reload systemd
       ansible.builtin.systemd:
         daemon_reload: true
+
+    - name: Remove the environment file and the record of the instance
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "/etc/slm-service/{{ ssvc_unit }}.env"
+        - "{{ ssvc_record_path }}"
 
     - name: Remove the link to the current release
       ansible.builtin.file:

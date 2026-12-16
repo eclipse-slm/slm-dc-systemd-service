@@ -1,0 +1,23 @@
+---
+# Picks a Python of the target that the modules of ansible-core 2.16 run on (2.7 or 3.6 - 3.12) and sets
+# ansible_python_interpreter for the host. Needed because the default discovery takes /usr/bin/python3, which is
+# Python 3.4 (Raspbian 8) or 3.5 (Raspbian 9) on old devices: ansible-core 2.16 supports neither. `raw` needs no Python.
+# An ansible_python_interpreter set by the inventory is kept.
+- name: Find a Python on the target that ansible-core 2.16 supports
+  ansible.builtin.raw: |
+    for p in python3.12 python3.11 python3.10 python3.9 python3.8 python3.7 python3.6 python2.7 python3 python; do
+      c=$(command -v "$p" 2>/dev/null) || continue
+      if "$c" -c 'import sys; v = sys.version_info[:2]; sys.exit(0 if v == (2, 7) or (3, 6) <= v <= (3, 12) else 1)' >/dev/null 2>&1; then
+        echo "$c"; exit 0
+      fi
+    done
+    echo "no supported Python (2.7 or 3.6 - 3.12) found" >&2
+    exit 1
+  register: ssvc_python
+  changed_when: false
+  when: ansible_python_interpreter is not defined
+
+- name: Use it
+  ansible.builtin.set_fact:
+    ansible_python_interpreter: "{{ ssvc_python.stdout_lines | last | trim }}"
+  when: ssvc_python is not skipped

@@ -43,3 +43,54 @@
         chdir: "/tmp/ssvc-molecule/src{{ item }}"
       changed_when: true
       loop: [1, 2]
+
+# An earlier start of the same script outside of systemd: /etc/rc.local starts it and it is running (it holds port
+# 3000). deploy.yml has to remove the line and stop the process, otherwise the unit cannot bind the port.
+- name: Prepare the earlier start of the script
+  hosts: ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: procps (pkill, pgrep, ps) is part of a normal server installation, not of the minimal test image
+      ansible.builtin.apt:
+        name: procps
+        update_cache: true
+
+    - name: Directory of the old script
+      ansible.builtin.file:
+        path: /opt/old
+        state: directory
+        mode: "0755"
+
+    - name: The old script
+      ansible.builtin.copy:
+        dest: /opt/old/Server.py
+        mode: "0644"
+        content: |
+          import socketserver
+          class H(socketserver.StreamRequestHandler):
+              def handle(self):
+                  for line in self.rfile:
+                      self.wfile.write(b"Ready old\n")
+          class S(socketserver.ThreadingTCPServer):
+              allow_reuse_address = True
+          S(("0.0.0.0", 3000), H).serve_forever()
+
+    - name: rc.local starts it
+      ansible.builtin.copy:
+        dest: /etc/rc.local
+        mode: "0755"
+        content: |
+          #!/bin/sh -e
+          echo "keep this line"
+          python3 /opt/old/Server.py &
+          exit 0
+
+    - name: Start it outside of systemd
+      ansible.builtin.shell: "setsid nohup python3 /opt/old/Server.py >/dev/null 2>&1 < /dev/null &"
+      changed_when: true
+
+    - name: It answers
+      ansible.builtin.wait_for:
+        port: 3000
+        timeout: 20

@@ -7,6 +7,13 @@
 
 - name: Deploy version 1
   ansible.builtin.import_playbook: ../../deploy.yml
+  vars: &offering
+    unit_name: testsvc
+    exec_start: /usr/bin/python3 Server.py
+    run_user: nobody
+    keep_releases: 2
+    service_env:
+      SSVC_TEST: "a b"
 
 - name: Verify version 1
   ansible.builtin.import_playbook: verify-running.yml
@@ -18,13 +25,20 @@
 
 - name: Update to version 2
   ansible.builtin.import_playbook: ../../deploy.yml
+  vars: *offering
 
 - name: Verify version 2
   ansible.builtin.import_playbook: verify-running.yml
   vars: {ssvc_test_version: 2}
 
-- name: Check
+- name: Check (core variables and the rule parameters only)
   ansible.builtin.import_playbook: ../../check.yml
+  vars:
+    check_type: tcp
+    check_host: "{{ ssvc_ip_addr }}"
+    check_port: 3000
+    check_send: "get,state"
+    check_expect: "^Ready"
 
 - name: Rollback to version 1
   ansible.builtin.import_playbook: set-artifact.yml
@@ -32,12 +46,13 @@
 
 - name: Deploy version 1 again
   ansible.builtin.import_playbook: ../../deploy.yml
+  vars: *offering
 
 - name: Verify the rollback
   ansible.builtin.import_playbook: verify-running.yml
   vars: {ssvc_test_version: 1}
 
-- name: Undeploy
+- name: "Undeploy (core variables only, the unit is found through the record of the instance)"
   ansible.builtin.import_playbook: ../../undeploy.yml
 
 - name: Verify undeploy

@@ -6,6 +6,9 @@
   gather_facts: false
   become: true
   tasks:
+    - name: Python of the target
+      ansible.builtin.include_tasks: tasks/python.yml
+
     - name: Find the units written by deploy.yml
       ansible.builtin.find:
         paths: /etc/systemd/system
@@ -36,7 +39,10 @@
       ansible.builtin.systemd:
         daemon_reload: true
 
-    - name: Remove the base directory
+    - name: Remove the base directory and the records of the instances
       ansible.builtin.file:
-        path: "{{ base_dir | default('/opt/slm-service') }}"
+        path: "{{ item }}"
         state: absent
+      loop:
+        - "{{ base_dir | default('/opt/slm-service') }}"
+        - /etc/slm-service

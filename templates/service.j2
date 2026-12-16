@@ -11,9 +11,7 @@ User={{ ssvc_user }}
 Group={{ run_group }}
 {% endif %}
 WorkingDirectory={{ ssvc_dir }}/current
-{% for key, value in (service_env | default({})).items() %}
-Environment="{{ key }}={{ value }}"
-{% endfor %}
+EnvironmentFile=-/etc/slm-service/{{ ssvc_unit }}.env
 ExecStart={{ exec_start }}
 Restart=always
 RestartSec={{ restart_sec | default(5) }}

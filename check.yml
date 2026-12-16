@@ -13,8 +13,13 @@
   gather_facts: false
   become: true
   tasks:
-    - name: Service variables
+    - name: Python of the target
+      ansible.builtin.include_tasks: tasks/python.yml
+
+    - name: Service variables (from the record of the instance)
       ansible.builtin.include_tasks: tasks/vars.yml
+      vars:
+        ssvc_mode: lookup
 
     - name: Read the state of the service
       ansible.builtin.command: "systemctl is-active {{ ssvc_unit | quote }}"

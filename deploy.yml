@@ -5,8 +5,9 @@
 # Variables of the SLM (FILE_ARCHIVE): service_id, service_name, service_version, artifact_sha256, archive_type
 # (tar.gz | zip), slm_secrets.params.artifact_url (pre-signed URL, short-lived).
 # Variables of the offering (`variables`): see README.md. Required: exec_start. Optional: unit_name (default
-# service_name), base_dir, run_user, run_group, service_env (map), restart_sec, keep_releases, start_grace_seconds,
-# rc_local_remove_pattern, stop_existing_pattern, preserve_paths.
+# service_name + service_id suffix), base_dir, run_user, run_group, service_env (map), restart_sec, keep_releases,
+# start_grace_seconds, preserve_paths, legacy_start_cleanup (default true), rc_local_remove_pattern,
+# stop_existing_pattern.
 #
 # The play on the host only uses ansible.builtin modules that run on Python 2.7 and >= 3.6 on the target. The archive
 # is downloaded on the controller (the job container) and copied to the target, so the device needs no access to the
@@ -45,8 +46,13 @@
   gather_facts: false
   become: true
   tasks:
+    - name: Python of the target
+      ansible.builtin.include_tasks: tasks/python.yml
+
     - name: Service variables
       ansible.builtin.include_tasks: tasks/vars.yml
+      vars:
+        ssvc_mode: deploy
 
     - name: Release variables
       ansible.builtin.set_fact:
@@ -62,13 +68,10 @@
         that: ssvc_version is match('^[A-Za-z0-9][A-Za-z0-9_.+-]*$')
         fail_msg: "service_version '{{ ssvc_version }}' cannot be used as a directory name"
 
-    - name: Check that the target can extract a zip archive
+    - name: A zip archive needs unzip on the target
       ansible.builtin.command: sh -c 'command -v unzip'
       changed_when: false
       when: ssvc_archive_type == 'zip'
-      register: ssvc_unzip
-      failed_when: ssvc_unzip.rc != 0
-      # the message of the failed task below names the cause
 
     - name: Directories of the service
       ansible.builtin.file:
@@ -78,33 +81,26 @@
         group: root
         mode: "0755"
       loop:
+        - /etc/slm-service
+        - /etc/slm-service/instances
+        - "{{ ssvc_base }}"
         - "{{ ssvc_dir }}"
         - "{{ ssvc_dir }}/releases"
 
-    - name: Read the marker of the release
-      ansible.builtin.slurp:
-        src: "{{ ssvc_dir }}/releases/{{ ssvc_version }}/.slm-artifact-sha256"
-      register: ssvc_marker
-      failed_when: false
-
-    - name: The release is not present with this content yet
-      ansible.builtin.set_fact:
-        ssvc_extract: "{{ ssvc_marker.content is not defined or (ssvc_marker.content | b64decode | trim) != artifact_sha256 }}"
-
-    - name: Remove an older release of the same version with other content
+    # A release is extracted again on every deployment: files a running service changed in its release directory (data
+    # belongs into preserve_paths) must not survive a rollback.
+    - name: Remove an earlier extraction of this version
       ansible.builtin.file:
         path: "{{ ssvc_dir }}/releases/{{ ssvc_version }}"
         state: absent
-      when: ssvc_extract | bool
 
     - name: Directory of the release
       ansible.builtin.file:
         path: "{{ ssvc_dir }}/releases/{{ ssvc_version }}"
         state: directory
-        owner: "{{ ssvc_user }}"
-        group: "{{ run_group | default(omit) }}"
+        owner: root
+        group: root
         mode: "0755"
-      when: ssvc_extract | bool
 
     - name: Copy the archive to the target
       ansible.builtin.copy:
@@ -113,54 +109,84 @@
         owner: root
         group: root
         mode: "0600"
-      when: ssvc_extract | bool
 
     - name: Extract the archive into the release
       ansible.builtin.unarchive:
         src: "{{ ssvc_dir }}/.artifact"
         dest: "{{ ssvc_dir }}/releases/{{ ssvc_version }}"
         remote_src: true
-        owner: "{{ ssvc_user }}"
-        group: "{{ run_group | default(omit) }}"
-      when: ssvc_extract | bool
+        owner: root
+        group: root
 
     - name: Remove the copied archive
       ansible.builtin.file:
         path: "{{ ssvc_dir }}/.artifact"
         state: absent
 
-    - name: Write the marker of the release
-      ansible.builtin.copy:
-        dest: "{{ ssvc_dir }}/releases/{{ ssvc_version }}/.slm-artifact-sha256"
-        content: "{{ artifact_sha256 }}\n"
-        owner: root
-        group: root
-        mode: "0644"
-      when: ssvc_extract | bool
-
-    - name: Stop the service (changing the link and the unit under a running process)
+    - name: Stop the service (the link and the unit change under a running process)
       ansible.builtin.systemd:
         name: "{{ ssvc_unit }}"
         state: stopped
       failed_when: false
 
-    # A process that was started outside systemd (e.g. by /etc/rc.local) would block the port or the device the new
-    # unit needs. Both patterns are explicit, nothing is guessed.
-    - name: Remove the start of the old process from /etc/rc.local
+    # An earlier start outside of systemd (e.g. by /etc/rc.local) would hold the port or device the unit needs. The
+    # default pattern is derived from exec_start (the script or program name), anchored so it matches that name only;
+    # legacy_start_cleanup: false switches the cleanup off, rc_local_remove_pattern / stop_existing_pattern override it.
+    - name: Name of the script or program of exec_start
+      ansible.builtin.set_fact:
+        ssvc_old_name: >-
+          {{ ((exec_start | string).split()
+              | reject('match', '^-')
+              | reject('match', '^(.*/)?(python[0-9.]*|sh|bash|env|node|perl)$')
+              | list + [''])
+             | first | basename }}
+
+    - name: Pattern of the earlier start
+      ansible.builtin.set_fact:
+        ssvc_old_pattern: >-
+          {{ '' if not (legacy_start_cleanup | default(true) | bool)
+             else rc_local_remove_pattern | default(
+               ('(^|[ /])' ~ (ssvc_old_name | regex_escape) ~ '($| |&)') if ssvc_old_name | length > 0 else '') }}
+        ssvc_old_stop_pattern: >-
+          {{ '' if not (legacy_start_cleanup | default(true) | bool)
+             else stop_existing_pattern | default(rc_local_remove_pattern | default(
+               ('(^|[ /])' ~ (ssvc_old_name | regex_escape) ~ '($| )') if ssvc_old_name | length > 0 else '')) }}
+
+    - name: Look for /etc/rc.local
+      ansible.builtin.stat:
+        path: /etc/rc.local
+      register: ssvc_rc_local
+      when: ssvc_old_pattern | length > 0
+
+    - name: Remove the earlier start from /etc/rc.local (a backup is kept)
       ansible.builtin.lineinfile:
         path: /etc/rc.local
-        regexp: "{{ rc_local_remove_pattern }}"
+        regexp: "{{ ssvc_old_pattern }}"
         state: absent
         backup: true
-      when: rc_local_remove_pattern | default('') | length > 0
-      failed_when: false
+      when: ssvc_old_pattern | length > 0 and ssvc_rc_local.stat.exists
+
+    - name: pkill and pgrep (procps) are needed to stop the earlier start
+      ansible.builtin.command: sh -c 'command -v pkill && command -v pgrep'
+      changed_when: false
+      when: ssvc_old_stop_pattern | length > 0
 
     - name: Stop processes started outside systemd
-      ansible.builtin.command: "pkill -f -- {{ stop_existing_pattern | default(rc_local_remove_pattern | default('')) | quote }}"
+      ansible.builtin.command: "pkill -f -- {{ ssvc_old_stop_pattern | quote }}"
       register: ssvc_pkill
       changed_when: ssvc_pkill.rc == 0
       failed_when: ssvc_pkill.rc not in [0, 1]
-      when: (stop_existing_pattern | default(rc_local_remove_pattern | default(''))) | length > 0
+      when: ssvc_old_stop_pattern | length > 0
+
+    - name: Wait until they have exited
+      ansible.builtin.command: "pgrep -f -- {{ ssvc_old_stop_pattern | quote }}"
+      register: ssvc_pgrep
+      changed_when: false
+      failed_when: false
+      until: ssvc_pgrep.rc == 1
+      retries: 15
+      delay: 1
+      when: ssvc_old_stop_pattern | length > 0
 
     - name: Link to the current release
       ansible.builtin.file:
@@ -169,7 +195,7 @@
         state: link
         force: true
 
-    - name: Persistent data directories stay outside of the releases
+    - name: Data directories outside of the releases
       ansible.builtin.file:
         path: "{{ item }}"
         state: directory
@@ -177,10 +203,26 @@
         group: "{{ run_group | default(omit) }}"
       loop: "{{ preserve_paths | default([]) }}"
 
+    - name: Environment file of the unit (private, mode 0600, values may be secrets)
+      ansible.builtin.template:
+        src: service.env.j2
+        dest: "/etc/slm-service/{{ ssvc_unit }}.env"
+        owner: root
+        group: root
+        mode: "0600"
+
     - name: Write the unit
       ansible.builtin.template:
         src: service.j2
         dest: "/etc/systemd/system/{{ ssvc_unit }}.service"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Record of the instance (UNDEPLOY and CHECK get no variables of the offering)
+      ansible.builtin.copy:
+        dest: "{{ ssvc_record_path }}"
+        content: "{{ {'service_id': service_id | string, 'unit_name': ssvc_unit, 'base_dir': ssvc_base, 'version': ssvc_version, 'artifact_sha256': artifact_sha256} | to_nice_json }}\n"
         owner: root
         group: root
         mode: "0644"
