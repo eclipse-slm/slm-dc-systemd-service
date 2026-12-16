@@ -1,0 +1,12 @@
+---
+# After install.yml: base directory exists (the services are deployed by side_effect.yml)
+- name: Verify install
+  hosts: ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: The base directory exists
+      ansible.builtin.stat:
+        path: /opt/slm-service
+      register: ssvc_base
+      failed_when: not ssvc_base.stat.isdir

@@ -1,0 +1,49 @@
+---
+# Container scenario: install.yml, then deploy.yml (version 1), update to version 2, the CHECK, a rollback by
+# deploying version 1 again, undeploy.yml and uninstall.yml in a privileged systemd container of one distribution. The
+# distribution is selected with environment variables (default Debian 12), e.g.
+#   MOLECULE_IMAGE=ubuntu:24.04 MOLECULE_PLATFORM_NAME=ubuntu2404 molecule test -s container
+# The playbooks run in the execution environment of this capability (ee-base 2.16-1), so the test runs in the molecule
+# variant of that image (shared workflow of eclipse-slm/slm-ansible-service); nothing is installed at test time.
+dependency:
+  name: galaxy
+  enabled: false
+
+driver:
+  name: docker
+
+platforms:
+  - name: "${MOLECULE_PLATFORM_NAME:-debian12}"
+    image: "${MOLECULE_IMAGE:-debian:12}"
+    dockerfile: Dockerfile.j2
+    pre_build_image: false
+    # systemd as PID 1 on cgroup v2: privileged, host cgroup namespace, writable cgroup filesystem
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    override_command: false
+    groups:
+      - ssh
+
+ansible:
+  env:
+    ANSIBLE_FORCE_COLOR: "1"
+  playbooks:
+    converge: ../../install.yml
+    prepare: prepare.yml
+    side_effect: side_effect.yml
+
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - converge
+    - verify
+    - side_effect
+    - destroy

@@ -1,0 +1,42 @@
+---
+# Removes all services managed by this capability and the base directory. Units are recognised by the marker line
+# written by deploy.yml.
+- name: "Remove the services of this capability from the host"
+  hosts: ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Find the units written by deploy.yml
+      ansible.builtin.find:
+        paths: /etc/systemd/system
+        patterns: "*.service"
+        contains: "^# managed by slm-dc-systemd-service"
+        use_regex: false
+      register: ssvc_units
+
+    - name: Stop and disable the services
+      ansible.builtin.systemd:
+        name: "{{ item.path | basename }}"
+        state: stopped
+        enabled: false
+      loop: "{{ ssvc_units.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      failed_when: false
+
+    - name: Remove the units
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ ssvc_units.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Remove the base directory
+      ansible.builtin.file:
+        path: "{{ base_dir | default('/opt/slm-service') }}"
+        state: absent

@@ -1,0 +1,80 @@
+---
+# deploy (version 1) -> verify -> update to version 2 -> verify -> check -> rollback (version 1 again) -> verify ->
+# undeploy -> verify -> uninstall -> verify. The variables are those of the FILE_ARCHIVE type of the SLM.
+- name: Version 1
+  ansible.builtin.import_playbook: set-artifact.yml
+  vars: {ssvc_test_version: 1}
+
+- name: Deploy version 1
+  ansible.builtin.import_playbook: ../../deploy.yml
+
+- name: Verify version 1
+  ansible.builtin.import_playbook: verify-running.yml
+  vars: {ssvc_test_version: 1}
+
+- name: Version 2
+  ansible.builtin.import_playbook: set-artifact.yml
+  vars: {ssvc_test_version: 2}
+
+- name: Update to version 2
+  ansible.builtin.import_playbook: ../../deploy.yml
+
+- name: Verify version 2
+  ansible.builtin.import_playbook: verify-running.yml
+  vars: {ssvc_test_version: 2}
+
+- name: Check
+  ansible.builtin.import_playbook: ../../check.yml
+
+- name: Rollback to version 1
+  ansible.builtin.import_playbook: set-artifact.yml
+  vars: {ssvc_test_version: 1}
+
+- name: Deploy version 1 again
+  ansible.builtin.import_playbook: ../../deploy.yml
+
+- name: Verify the rollback
+  ansible.builtin.import_playbook: verify-running.yml
+  vars: {ssvc_test_version: 1}
+
+- name: Undeploy
+  ansible.builtin.import_playbook: ../../undeploy.yml
+
+- name: Verify undeploy
+  hosts: ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the state of the unit
+      ansible.builtin.command: systemctl is-active testsvc
+      register: ssvc_gone
+      changed_when: false
+      failed_when: ssvc_gone.stdout == 'active'
+
+    - name: The unit file and the link are removed
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: ssvc_files
+      failed_when: ssvc_files.stat.exists
+      loop: [/etc/systemd/system/testsvc.service, /opt/slm-service/testsvc/current]
+
+    - name: The service is stopped and removed, the releases stay
+      ansible.builtin.stat:
+        path: /opt/slm-service/testsvc/releases/v1
+      register: ssvc_rel
+      failed_when: not ssvc_rel.stat.exists
+
+- name: Uninstall
+  ansible.builtin.import_playbook: ../../uninstall.yml
+
+- name: Verify uninstall
+  hosts: ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: The base directory and the unit are gone
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      register: ssvc_left
+      failed_when: ssvc_left.stat.exists
+      loop: [/opt/slm-service, /etc/systemd/system/testsvc.service]

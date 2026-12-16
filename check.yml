@@ -1,0 +1,39 @@
+---
+# Post-deployment check (action CHECK): succeeds if the condition holds, fails hard otherwise. No side effects, can run
+# every few seconds. Parameters (top-level variables, set by the offering in postDeploymentCheck.parameters):
+#   check_type     systemd (default: the unit is active) | tcp (additionally a TCP probe from the controller)
+#   check_host     host of the probe (default: address of the resource in the inventory)
+#   check_port     port (required for tcp)
+#   check_send     line sent after connecting (optional; the probe appends a newline)
+#   check_expect   regular expression the answer has to match (optional; without it connecting is enough)
+#   check_timeout  seconds for connect and answer (default 5)
+# A TCP probe opens a connection: do not use it for a service that accepts only one client.
+- name: "Check the service"
+  hosts: ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Service variables
+      ansible.builtin.include_tasks: tasks/vars.yml
+
+    - name: Read the state of the service
+      ansible.builtin.command: "systemctl is-active {{ ssvc_unit | quote }}"
+      register: ssvc_active
+      changed_when: false
+      failed_when: false
+
+    - name: The unit is active
+      ansible.builtin.assert:
+        that: ssvc_active.stdout == 'active'
+        fail_msg: "Service {{ ssvc_unit }} is {{ ssvc_active.stdout }}"
+
+    - name: The TCP probe answers as expected
+      ansible.builtin.script: >-
+        tcp_probe.py {{ (check_host | default(ansible_host | default(inventory_hostname))) | quote }}
+        {{ check_port | quote }} {{ check_timeout | default(5) | quote }}
+        {{ (check_send | default('')) | quote }} {{ (check_expect | default('')) | quote }}
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      register: ssvc_probe
+      when: check_type | default('systemd') == 'tcp'

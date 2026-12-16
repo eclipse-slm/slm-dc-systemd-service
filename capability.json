@@ -1,0 +1,60 @@
+{
+  "id": "1c670a60-dc24-4ee1-af5f-340cba4b47cb",
+  "capabilityClass": "DeploymentCapability",
+  "name": "Systemd Service",
+  "logo": "mdi-cog-play",
+  "playbookContract": "1.0",
+  "type": [
+    "SETUP",
+    "DEPLOY"
+  ],
+  "actions": {
+    "INSTALL": {
+      "actionClass": "AnsibleAction",
+      "actionType": "INSTALL",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-systemd-service:${capability.version}",
+      "playbook": "install.yml",
+      "connectionTypes": ["ssh"]
+    },
+    "UNINSTALL": {
+      "actionClass": "AnsibleAction",
+      "actionType": "UNINSTALL",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-systemd-service:${capability.version}",
+      "playbook": "uninstall.yml",
+      "connectionTypes": ["ssh"]
+    },
+    "DEPLOY": {
+      "actionClass": "AnsibleAction",
+      "actionType": "DEPLOY",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-systemd-service:${capability.version}",
+      "playbook": "deploy.yml",
+      "connectionTypes": ["ssh"]
+    },
+    "UPDATE": {
+      "actionClass": "AnsibleAction",
+      "actionType": "UPDATE",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-systemd-service:${capability.version}",
+      "playbook": "deploy.yml",
+      "connectionTypes": ["ssh"]
+    },
+    "UNDEPLOY": {
+      "actionClass": "AnsibleAction",
+      "actionType": "UNDEPLOY",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-systemd-service:${capability.version}",
+      "playbook": "undeploy.yml",
+      "connectionTypes": ["ssh"]
+    },
+    "CHECK": {
+      "actionClass": "AnsibleAction",
+      "actionType": "CHECK",
+      "image": "ghcr.io/eclipse-slm/ansible-ee-systemd-service:${capability.version}",
+      "playbook": "check.yml",
+      "connectionTypes": ["ssh"],
+      "timeoutMinutes": 5
+    }
+  },
+  "supportedDeploymentTypes": [
+    "FILE_ARCHIVE"
+  ],
+  "clusterMemberTypes": []
+}

@@ -1,0 +1,34 @@
+---
+# The service of version ssvc_test_version runs as a unit under the right user and answers with its version.
+- name: Verify the running service
+  hosts: ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: The service answers
+      ansible.builtin.shell: "python3 -c \"import socket;s=socket.create_connection(('127.0.0.1',3000),5);s.sendall(b'get,state\\n');print(s.recv(100).decode().strip())\""
+      register: ssvc_answer
+      changed_when: false
+      retries: 10
+      delay: 1
+      until: ssvc_answer.rc == 0
+
+    - name: It is the expected version
+      ansible.builtin.assert:
+        that: ssvc_answer.stdout == 'Ready version {{ ssvc_test_version }}'
+
+    - name: The unit is enabled and its process runs as the configured user
+      ansible.builtin.shell: "systemctl is-enabled testsvc && stat -c %U /proc/$(systemctl show -p MainPID --value testsvc)"
+      register: ssvc_unit
+      changed_when: false
+
+    - name: Result
+      ansible.builtin.assert:
+        that: ssvc_unit.stdout_lines == ['enabled', 'nobody']
+
+    - name: Releases are kept up to keep_releases (2)
+      ansible.builtin.find:
+        paths: /opt/slm-service/testsvc/releases
+        file_type: directory
+      register: ssvc_releases
+      failed_when: ssvc_releases.files | length > 2

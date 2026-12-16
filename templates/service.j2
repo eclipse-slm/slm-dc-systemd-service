@@ -1,0 +1,23 @@
+# managed by slm-dc-systemd-service{% if service_id is defined %} (service {{ service_id }}){% endif %}
+
+[Unit]
+Description={{ unit_description | default('SLM service ' ~ ssvc_unit) }}
+After=network.target
+
+[Service]
+Type=simple
+User={{ ssvc_user }}
+{% if run_group is defined %}
+Group={{ run_group }}
+{% endif %}
+WorkingDirectory={{ ssvc_dir }}/current
+{% for key, value in (service_env | default({})).items() %}
+Environment="{{ key }}={{ value }}"
+{% endfor %}
+ExecStart={{ exec_start }}
+Restart=always
+RestartSec={{ restart_sec | default(5) }}
+SyslogIdentifier={{ ssvc_unit }}
+
+[Install]
+WantedBy=multi-user.target

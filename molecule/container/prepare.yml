@@ -1,0 +1,45 @@
+---
+# Creates two versions of a test service (a TCP server that answers `get,state` with `Ready`) as archives on the
+# controller, as the artifacts of the SLM.
+- name: Prepare
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Directory of the artifacts
+      ansible.builtin.file:
+        path: /tmp/ssvc-molecule
+        state: directory
+        mode: "0755"
+
+    - name: Directories of the sources
+      ansible.builtin.file:
+        path: "/tmp/ssvc-molecule/src{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: [1, 2]
+
+    - name: Source of the service
+      ansible.builtin.copy:
+        dest: "/tmp/ssvc-molecule/src{{ item }}/Server.py"
+        mode: "0644"
+        content: |
+          import socketserver
+          class H(socketserver.StreamRequestHandler):
+              def handle(self):
+                  for line in self.rfile:
+                      if line.strip() == b"get,state":
+                          self.wfile.write(b"Ready version {{ item }}\n")
+                      else:
+                          self.wfile.write(b"Unknown\n")
+          class S(socketserver.ThreadingTCPServer):
+              allow_reuse_address = True
+          S(("0.0.0.0", 3000), H).serve_forever()
+      loop: [1, 2]
+
+    - name: Archives
+      ansible.builtin.command:
+        cmd: "python3 -m tarfile -c /tmp/ssvc-molecule/v{{ item }}.tar.gz Server.py"
+        chdir: "/tmp/ssvc-molecule/src{{ item }}"
+      changed_when: true
+      loop: [1, 2]

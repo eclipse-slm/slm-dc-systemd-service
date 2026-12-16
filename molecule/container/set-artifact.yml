@@ -1,0 +1,42 @@
+---
+# Sets the variables the SLM passes for the version ssvc_test_version (the artifact is a file the prepare step made).
+- name: Set the artifact variables
+  hosts: localhost:ssh
+  gather_facts: false
+  tasks:
+    - name: Checksum of the archive
+      ansible.builtin.stat:
+        path: "/tmp/ssvc-molecule/v{{ ssvc_test_version }}.tar.gz"
+        checksum_algorithm: sha256
+      delegate_to: localhost
+      run_once: true
+      register: ssvc_stat
+
+    - name: Address of the test container (the inventory of molecule uses the docker connection)
+      ansible.builtin.command: hostname -I
+      register: ssvc_ip
+      changed_when: false
+      when: inventory_hostname != 'localhost'
+
+    - name: Variables as the SLM passes them
+      ansible.builtin.set_fact:
+        service_name: testsvc
+        service_id: 00000000-0000-0000-0000-00000000000{{ ssvc_test_version }}
+        service_version: "v{{ ssvc_test_version }}"
+        artifact_sha256: "{{ ssvc_stat.stat.checksum }}"
+        archive_type: tar.gz
+        slm_secrets:
+          params:
+            artifact_url: "file:///tmp/ssvc-molecule/v{{ ssvc_test_version }}.tar.gz"
+        # variables of the offering
+        unit_name: testsvc
+        exec_start: /usr/bin/python3 Server.py
+        run_user: nobody
+        service_env:
+          SSVC_TEST: "a b"
+        keep_releases: 2
+        check_type: tcp
+        check_host: "{{ ssvc_ip.stdout.split()[0] if ssvc_ip.stdout is defined else '' }}"
+        check_port: 3000
+        check_send: "get,state"
+        check_expect: "^Ready"

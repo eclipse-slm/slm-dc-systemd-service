@@ -1,0 +1,36 @@
+---
+# Stops and removes one service (unit, `current` link); the releases stay unless purge_releases is true.
+- name: "Remove the service"
+  hosts: ssh
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Service variables
+      ansible.builtin.include_tasks: tasks/vars.yml
+
+    - name: Stop and disable the service
+      ansible.builtin.systemd:
+        name: "{{ ssvc_unit }}"
+        state: stopped
+        enabled: false
+      failed_when: false
+
+    - name: Remove the unit
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ ssvc_unit }}.service"
+        state: absent
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Remove the link to the current release
+      ansible.builtin.file:
+        path: "{{ ssvc_base }}/{{ ssvc_unit }}/current"
+        state: absent
+
+    - name: Remove the releases
+      ansible.builtin.file:
+        path: "{{ ssvc_base }}/{{ ssvc_unit }}"
+        state: absent
+      when: purge_releases | default(false) | bool

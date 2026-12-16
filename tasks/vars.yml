@@ -1,0 +1,13 @@
+---
+# Variables of a service of this capability, derived from the variables the SLM passes (the offering's `variables`,
+# see README.md). Included by deploy.yml, undeploy.yml and check.yml.
+- name: Check the service variables
+  ansible.builtin.assert:
+    that:
+      - (unit_name | default(service_name | default('')) | string) is match('^[A-Za-z0-9][A-Za-z0-9_.-]*$')
+    fail_msg: "unit_name (default: service_name) must be a plain systemd unit name (letters, digits, _ . -)"
+
+- name: Derive the service variables
+  ansible.builtin.set_fact:
+    ssvc_unit: "{{ unit_name | default(service_name) }}"
+    ssvc_base: "{{ base_dir | default('/opt/slm-service') }}"
