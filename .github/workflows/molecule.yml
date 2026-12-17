@@ -34,6 +34,8 @@ jobs:
     with:
       image: ghcr.io/eclipse-slm/ansible-ee-systemd-service-legacy
       context: execution-environment-legacy
+      # own artifact for the test image: both calls use the scenario `container` in one run
+      artifact-suffix: -legacy
       scenario: container
       platforms: >-
         [{"name": "ubuntu2204", "image": "ubuntu:22.04"},
