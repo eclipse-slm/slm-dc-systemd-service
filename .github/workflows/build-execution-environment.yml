@@ -1,5 +1,6 @@
 # Builds the execution environment image of this capability (execution-environment/) with the shared workflow of
-# Eclipse SLM and pushes it to ghcr.io/eclipse-slm/ansible-ee-systemd-service (tag X.Y.Z -> :X.Y.Z, main -> :main, pull request -> build only).
+# Eclipse SLM and pushes it to ghcr.io/eclipse-slm/ansible-ee-systemd-service (tag X.Y.Z -> :X.Y.Z, main -> :main, pull request -> build only);
+# execution-environment-legacy/ (ansible-core 2.16, targets with Python 2.7 / 3.6 - 3.8) goes to ghcr.io/eclipse-slm/ansible-ee-systemd-service-legacy.
 name: Build execution environment
 
 on:
@@ -18,6 +19,15 @@ jobs:
     uses: eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
     with:
       image: ghcr.io/eclipse-slm/ansible-ee-systemd-service
+    permissions:
+      contents: read
+      packages: write
+
+  execution-environment-legacy:
+    uses: eclipse-slm/slm-ansible-service/.github/workflows/build-execution-environment.yml@main
+    with:
+      image: ghcr.io/eclipse-slm/ansible-ee-systemd-service-legacy
+      context: execution-environment-legacy
     permissions:
       contents: read
       packages: write

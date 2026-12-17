@@ -52,12 +52,23 @@ Check parameters: `check_type`, `check_host`, `check_port`, `check_send`, `check
 
 ## Targets
 
-`tasks/python.yml` first picks a Python the modules support (`python3.12` ... `python3.6`, then `python2.7`) because the system `python3` of old devices (3.4 on Raspbian 8, 3.5 on Raspbian 9) is not supported by ansible-core 2.16; an `ansible_python_interpreter` of the inventory is kept.
+`tasks/python.yml` first picks a Python that the ansible-core of the job supports and sets `ansible_python_interpreter`
+for it (an `ansible_python_interpreter` of the inventory is kept): with ansible-core 2.16 `python3.12` ... `python3.6`,
+then `python2.7`; from 2.17 on `python3.14` ... `python3.9`. The system `python3` of old devices (3.4 on Raspbian 8, 3.5 on
+Raspbian 9) is supported by no ansible-core.
 
-The playbooks run in the execution environment `ghcr.io/eclipse-slm/ansible-ee-systemd-service` (`execution-environment/`,
-FROM `ee-base:2.16-1`, ansible-core 2.16) and use `ansible.builtin` only: the target needs Python 2.7 or >= 3.6 (for
-Python 3.4 set `ansible_python_interpreter` to an installed `python2.7`), systemd and, for `tar.gz`, `tar` (for `zip`
-`unzip`). Unit directives are limited to those of systemd 215 (Debian 8). `tcp_probe.py` runs on the controller.
+The capability has two execution environments, the SLM picks one per device from the `images` list of every action in
+`capability.json` (`requires.python`: the device has an interpreter in one of the ranges; the plain `image` is the
+fallback):
+
+| Image | Dockerfile | ansible-core | Targets |
+|---|---|---|---|
+| `ghcr.io/eclipse-slm/ansible-ee-systemd-service` | `execution-environment/` (FROM `ee-base:2.22-1`) | 2.22 | Python >= 3.9 |
+| `ghcr.io/eclipse-slm/ansible-ee-systemd-service-legacy` | `execution-environment-legacy/` (FROM `ee-base:2.16-1`) | 2.16 | Python 2.7 and 3.6 - 3.8 |
+
+The playbooks use `ansible.builtin` only. The target needs one of these Pythons (for Python 3.4 set
+`ansible_python_interpreter` to an installed `python2.7`), systemd and, for `tar.gz`, `tar` (for `zip` `unzip`). Unit
+directives are limited to those of systemd 215 (Debian 8). `tcp_probe.py` runs on the controller.
 
 ## Tests
 

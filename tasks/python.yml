@@ -1,17 +1,25 @@
 ---
-# Picks a Python of the target that the modules of ansible-core 2.16 run on (2.7 or 3.6 - 3.12) and sets
-# ansible_python_interpreter for the host. Needed because the default discovery takes /usr/bin/python3, which is
-# Python 3.4 (Raspbian 8) or 3.5 (Raspbian 9) on old devices: ansible-core 2.16 supports neither. `raw` needs no Python.
-# An ansible_python_interpreter set by the inventory is kept.
-- name: Find a Python on the target that ansible-core 2.16 supports
+# Picks a Python of the target that the modules of the running ansible-core support and sets ansible_python_interpreter
+# for the host: ansible-core 2.16 (execution-environment-legacy) runs on Python 2.7 and 3.6 - 3.12, from 2.17 on the
+# targets need Python >= 3.9. Needed because the default discovery takes /usr/bin/python3, which is Python 3.4
+# (Raspbian 8) or 3.5 (Raspbian 9) on old devices. `raw` needs no Python. An ansible_python_interpreter of the
+# inventory is kept.
+- name: Set the Python versions that this ansible-core supports on a target
+  ansible.builtin.set_fact:
+    ssvc_py_allow_27: "{{ ansible_version.full is version('2.17', '<') }}"
+    ssvc_py_min: "{{ '3.6' if ansible_version.full is version('2.17', '<') else '3.9' }}"
+    ssvc_py_max: "{{ '3.12' if ansible_version.full is version('2.17', '<') else '3.99' }}"
+  when: ansible_python_interpreter is not defined
+
+- name: Find a Python on the target that this ansible-core supports
   ansible.builtin.raw: |
-    for p in python3.12 python3.11 python3.10 python3.9 python3.8 python3.7 python3.6 python2.7 python3 python; do
+    for p in python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3.8 python3.7 python3.6 python2.7 python3 python; do
       c=$(command -v "$p" 2>/dev/null) || continue
-      if "$c" -c 'import sys; v = sys.version_info[:2]; sys.exit(0 if v == (2, 7) or (3, 6) <= v <= (3, 12) else 1)' >/dev/null 2>&1; then
+      if "$c" -c 'import sys; v = sys.version_info[:2]; sys.exit(0 if ({{ 'v == (2, 7) or ' if ssvc_py_allow_27 | bool else '' }}({{ ssvc_py_min.split('.') | join(', ') }}) <= v <= ({{ ssvc_py_max.split('.') | join(', ') }})) else 1)' >/dev/null 2>&1; then
         echo "$c"; exit 0
       fi
     done
-    echo "no supported Python (2.7 or 3.6 - 3.12) found" >&2
+    echo "no supported Python found (ansible-core {{ ansible_version.full }} needs {{ '2.7 or ' if ssvc_py_allow_27 | bool else '' }}{{ ssvc_py_min }} - {{ ssvc_py_max }})" >&2
     exit 1
   register: ssvc_python
   changed_when: false

@@ -27,3 +27,17 @@ jobs:
          {"name": "debian13", "image": "debian:13"}]
     permissions:
       contents: read
+
+  # the legacy execution environment (ansible-core 2.16) supports targets with Python <= 3.12 only
+  molecule-legacy:
+    uses: eclipse-slm/slm-ansible-service/.github/workflows/molecule-container-test.yml@main
+    with:
+      image: ghcr.io/eclipse-slm/ansible-ee-systemd-service-legacy
+      context: execution-environment-legacy
+      scenario: container
+      platforms: >-
+        [{"name": "ubuntu2204", "image": "ubuntu:22.04"},
+         {"name": "ubuntu2404", "image": "ubuntu:24.04"},
+         {"name": "debian12", "image": "debian:12"}]
+    permissions:
+      contents: read

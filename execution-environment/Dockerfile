@@ -1,8 +1,8 @@
-# Execution environment of this capability: the legacy base image of the SLM (ansible-core 2.16, the last release whose
-# modules run on targets with Python 2.7 and 3.6) plus exactly what the playbooks use: ansible.builtin only, so nothing
-# is installed. The SLM ansible_service runs every job of this capability in this image and installs nothing at job
-# start. Built and pushed by .github/workflows/build-execution-environment.yml.
-ARG BASE_IMAGE=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.16-1
+# Execution environment of this capability for current targets: the default base image of the SLM (ee-base 2.22,
+# ansible-core 2.22, targets with Python >= 3.9) plus exactly what the playbooks use: ansible.builtin only, so nothing
+# is installed. Targets with Python 2.7 or 3.6 - 3.8 use execution-environment-legacy/ (ansible-core 2.16); the SLM
+# picks the image per device. Built and pushed by .github/workflows/build-execution-environment.yml.
+ARG BASE_IMAGE=ghcr.io/eclipse-slm/slm-ansible-service/ee-base:2.22-1
 FROM ${BASE_IMAGE}
 
 USER root

@@ -3,8 +3,8 @@
 # deploying version 1 again, undeploy.yml and uninstall.yml in a privileged systemd container of one distribution. The
 # distribution is selected with environment variables (default Debian 12), e.g.
 #   MOLECULE_IMAGE=ubuntu:24.04 MOLECULE_PLATFORM_NAME=ubuntu2404 molecule test -s container
-# The playbooks run in the execution environment of this capability (ee-base 2.16-1), so the test runs in the molecule
-# variant of that image (shared workflow of eclipse-slm/slm-ansible-service); nothing is installed at test time.
+# The playbooks run in the execution environments of this capability (execution-environment/ 2.22 and
+# execution-environment-legacy/ 2.16, a CI job each), so the test runs in the molecule variant of the image under test (shared workflow of eclipse-slm/slm-ansible-service); nothing is installed at test time.
 dependency:
   name: galaxy
   enabled: false
